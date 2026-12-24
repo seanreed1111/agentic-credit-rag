@@ -1,0 +1,28 @@
+# Three invented filings in the shape of the real corpus, listed out of date order on purpose.
+
+[[documents]]
+id = "a16"
+title = "Sixteenth Amendment"
+doc_date = 2026-06-01
+accession = "0000000000-26-000016"
+filename = "a16.htm"
+has_conformed_copy = true
+expect_text = "sixteenth amendment"
+
+[[documents]]
+id = "base"
+title = "Term Loan Credit and Security Agreement"
+doc_date = 2021-08-05
+accession = "0000000000-21-000001"
+filename = "base.htm"
+has_conformed_copy = false
+expect_text = "term loan credit and security agreement"
+
+[[documents]]
+id = "a10"
+title = "Tenth Amendment"
+doc_date = 2024-08-13
+accession = "0000000000-24-000010"
+filename = "a10.htm"
+has_conformed_copy = true
+expect_text = "tenth amendment"
