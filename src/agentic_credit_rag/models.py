@@ -9,9 +9,17 @@ from __future__ import annotations
 from datetime import date
 
 from credit_agreement_rag.models import Answer, Chunk, ScoredChunk
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-__all__ = ["Answer", "Chunk", "DocumentInfo", "ScoredChunk", "SearchFilter"]
+__all__ = [
+    "NO_FILTER",
+    "Answer",
+    "Chunk",
+    "DocumentInfo",
+    "ScoredChunk",
+    "SearchChunksInput",
+    "SearchFilter",
+]
 
 
 class DocumentInfo(BaseModel):
@@ -47,3 +55,29 @@ class SearchFilter(BaseModel):
 
 
 NO_FILTER = SearchFilter()
+
+
+class SearchChunksInput(BaseModel):
+    """Input of the ``search_chunks`` tool. The field descriptions are what the agent reads."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(
+        min_length=1,
+        description="What to look for, in the words the agreement would use. Search one thing "
+        "at a time.",
+    )
+    k: int | None = Field(
+        default=None, ge=1, le=20, description="How many chunks to return. Omit for the default."
+    )
+    doc_ids: list[str] | None = Field(
+        default=None,
+        description="Search only these filings. A filing's id is the part of a chunk id before "
+        'the colon, e.g. "a16" for the Sixteenth Amendment or "base" for the original agreement.',
+    )
+    after: date | None = Field(
+        default=None, description="Search only filings dated on or after this day (YYYY-MM-DD)."
+    )
+    before: date | None = Field(
+        default=None, description="Search only filings dated on or before this day (YYYY-MM-DD)."
+    )
