@@ -17,15 +17,19 @@ name = "agentic-credit-rag"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anthropic" },
     { name = "claude-agent-sdk" },
     { name = "credit-agreement-rag" },
     { name = "httpx2" },
     { name = "pydantic" },
+    { name = "pydantic-evals" },
     { name = "pydantic-settings" },
+    { name = "structlog" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "mcp" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
@@ -34,15 +38,19 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anthropic", specifier = "==2.25.0" },
     { name = "claude-agent-sdk", specifier = "==0.2.204" },
     { name = "credit-agreement-rag", git = "https://github.com/seanreed1111/credit-agreement-rag?rev=0df65b905477fabc803207b38eea8bbde0b7d0e0" },
     { name = "httpx2", specifier = "==2.18.1" },
     { name = "pydantic", specifier = "==2.14.4" },
+    { name = "pydantic-evals", specifier = "==2.84.0" },
     { name = "pydantic-settings", specifier = "==2.16.4" },
+    { name = "structlog", specifier = "==26.1.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "mcp", specifier = "==2.4.1" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "pytest-asyncio", specifier = "==1.5.0" },
     { name = "ruff", specifier = "==0.17.8" },

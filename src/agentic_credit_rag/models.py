@@ -7,18 +7,22 @@ and evaluators can score this agent's answers unchanged.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any, Literal
 
 from credit_agreement_rag.models import Answer, Chunk, ScoredChunk
 from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = [
     "NO_FILTER",
+    "AgentResult",
+    "AgentStatus",
     "Answer",
     "Chunk",
     "DocumentInfo",
     "ScoredChunk",
     "SearchChunksInput",
     "SearchFilter",
+    "ToolCallTrace",
 ]
 
 
@@ -81,3 +85,41 @@ class SearchChunksInput(BaseModel):
     before: date | None = Field(
         default=None, description="Search only filings dated on or before this day (YYYY-MM-DD)."
     )
+
+
+class ToolCallTrace(BaseModel):
+    """One tool call, as the SDK's hooks reported it."""
+
+    name: str
+    input: dict[str, Any]
+    duration_ms: int | None = None
+    agent_id: str | None = None  # set only for calls made inside a subagent
+    failed: bool = False
+
+
+AgentStatus = Literal["ok", "refused", "error", "limit"]
+
+
+class AgentResult(BaseModel):
+    """What one question produced, whether or not it ended in an answer.
+
+    ``limit`` means the run hit ``max_turns`` or ``max_budget_usd``. It is never retried.
+    """
+
+    status: AgentStatus
+    answer: Answer | None = None  # set only when status is "ok"
+    subtype: str | None = None  # the SDK's own name for how the run ended
+    error: str | None = None
+    model_served: str | None = None
+    num_turns: int = 0
+    tool_calls: dict[str, int] = Field(default_factory=dict)  # by full tool name
+    cost_usd: float = 0.0
+    duration_ms: int = 0
+    session_id: str | None = None
+    evidence: list[ScoredChunk] = Field(default_factory=list)  # every chunk the agent read
+    invalid_citations: int = 0  # cited ids the agent never read, dropped from the answer
+    trace: list[ToolCallTrace] = Field(default_factory=list)
+
+    @property
+    def evidence_ids(self) -> list[str]:
+        return [hit.chunk.chunk_id for hit in self.evidence]
