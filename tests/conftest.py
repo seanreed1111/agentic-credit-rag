@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 from credit_agreement_rag.corpus import LockEntry, ManifestLock, save_lock, sha256_bytes
 from credit_agreement_rag.embedding import HashEmbedder
 
 from agentic_credit_rag.corpus import CorpusFiles, LoadedIndex, build_plain_index, load_index
+from agentic_credit_rag.keys import StaticKeyProvider
+from agentic_credit_rag.protocols import AgentRunner, Retriever
 from agentic_credit_rag.settings import Settings
-from tests.fakes import make_settings
+from agentic_credit_rag.wiring import Wiring
+from tests.fakes import FAKE_KEY, make_settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -49,3 +54,24 @@ def corpus(tmp_path: Path) -> FixtureCorpus:
 async def index(corpus: FixtureCorpus) -> LoadedIndex:
     await build_plain_index(corpus.settings, HashEmbedder(), files=corpus.files)
     return await load_index(corpus.settings, HashEmbedder(), files=corpus.files)
+
+
+WiringFactory = Callable[..., Wiring]
+
+
+@pytest.fixture
+def wire(corpus: FixtureCorpus, index: LoadedIndex) -> WiringFactory:
+    """wire(runner, **settings) puts a runner on the fixture index."""
+
+    def make(
+        runner: AgentRunner, *, retriever: Retriever | None = None, **overrides: Any
+    ) -> Wiring:
+        return Wiring(
+            settings=corpus.settings.model_copy(update=overrides),
+            retriever=retriever or index.retriever,
+            catalog=index.catalog,
+            runner=runner,
+            key_provider=StaticKeyProvider(FAKE_KEY),
+        )
+
+    return make

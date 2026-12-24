@@ -11,11 +11,14 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic==2.25.0",
     "claude-agent-sdk==0.2.204",
     "credit-agreement-rag",
     "httpx2==2.18.1",
     "pydantic==2.14.4",
+    "pydantic-evals==2.84.0",
     "pydantic-settings==2.16.4",
+    "structlog==26.1.0",
 ]
 
 [project.scripts]
@@ -23,6 +26,7 @@ acr = "agentic_credit_rag.cli:main"
 
 [dependency-groups]
 dev = [
+    "mcp==2.4.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "ruff==0.17.8",

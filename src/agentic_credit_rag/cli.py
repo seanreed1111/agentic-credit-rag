@@ -6,13 +6,17 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import httpx2
+import structlog
 from credit_agreement_rag.evalset import DEFAULT_QUESTIONS, EvalQuestion, load_questions
+from credit_agreement_rag.judging import ClaudeJudge
 from credit_agreement_rag.pipeline import IndexStats
-from credit_agreement_rag.protocols import Embedder
+from credit_agreement_rag.protocols import Embedder, Judge
 
 from agentic_credit_rag import __version__
+from agentic_credit_rag.agent import ask
 from agentic_credit_rag.corpus import (
     CorpusNotReadyError,
     build_plain_index,
@@ -20,14 +24,38 @@ from agentic_credit_rag.corpus import (
     load_index,
     make_embedder,
 )
-from agentic_credit_rag.evaluation import evaluate_retrieval, format_retrieval_report
+from agentic_credit_rag.evaluation import (
+    load_baseline,
+    run_agent_eval,
+    summary_markdown,
+    write_agent_results,
+)
+from agentic_credit_rag.keys import SettingsKeyProvider
+from agentic_credit_rag.models import AgentResult
+from agentic_credit_rag.protocols import AgentRunner
+from agentic_credit_rag.retrieval_eval import evaluate_retrieval, format_retrieval_report
 from agentic_credit_rag.settings import Settings
+from agentic_credit_rag.wiring import build_wiring
+
+RESULTS_DIR = Path("evals/results")
+BASELINE_RESULTS = Path("evals/baseline/credit-agreement-rag-baseline-v1.json")
 
 EmbedderFactory = Callable[[Settings], Embedder]
+JudgeFactory = Callable[[Settings], Judge]
 
 
 class UsageError(Exception):
-    """The command line asks for something that doesn't exist."""
+    """The command can't run as given. The message says why."""
+
+
+def make_judge(settings: Settings) -> Judge:
+    from anthropic import AsyncAnthropic  # imported here: only the full eval needs it
+
+    key = SettingsKeyProvider(settings).api_key()
+    if key is None:
+        raise UsageError("the eval's judge needs ANTHROPIC_API_KEY; put it in .env")
+    client = AsyncAnthropic(api_key=key.get_secret_value())
+    return ClaudeJudge(client, model=settings.judge_model, effort=settings.judge_effort)
 
 
 def _question_ids(value: str) -> list[str]:
@@ -48,12 +76,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("index", help="parse, chunk and embed the filings on this machine")
 
-    evaluate = commands.add_parser("eval", help="score retrieval on the 36 questions")
+    question = commands.add_parser("ask", help="ask the agent one question (calls Claude; billed)")
+    question.add_argument("question")
+
+    evaluate = commands.add_parser(
+        "eval", help="score the agent on the 36 questions (calls Claude; billed)"
+    )
     evaluate.add_argument(
         "--retrieval-only",
         action="store_true",
-        required=True,
-        help="recall@k with one search per question; free (the full eval is planned)",
+        help="only recall@k, with one search per question and no Claude calls; free",
     )
     evaluate.add_argument("--ids", type=_question_ids, help="only these questions, e.g. Q02,Q23")
     return parser
@@ -98,20 +130,83 @@ async def _eval_retrieval(args: argparse.Namespace, settings: Settings, embedder
     print(format_retrieval_report(report))
 
 
+def format_result(result: AgentResult) -> str:
+    """The answer, where each citation comes from, and what the agent did to get there."""
+    if result.answer is None:
+        lines = [f"No answer ({result.status}): {result.error}"]
+    else:
+        lines = [result.answer.answer]
+        if result.answer.not_in_documents:
+            lines.append("(The agent says the documents don't contain this.)")
+        cited = {h.chunk.chunk_id: h.chunk for h in result.evidence}
+        if result.answer.citations:
+            lines += ["", "Citations:"]
+        for chunk_id in result.answer.citations:
+            c = cited[chunk_id]
+            lines.append(f"  {chunk_id}  {c.title}, {c.doc_date}, {c.section_label or '-'}")
+    lines += [
+        "",
+        f"{sum(result.tool_calls.values())} tool calls, {len(result.evidence)} chunks read, "
+        f"{result.num_turns} turns, {result.duration_ms / 1000:.1f} s, ${result.cost_usd:.3f}",
+    ]
+    if result.invalid_citations:
+        lines.append(
+            f"Dropped {result.invalid_citations} citation(s) to chunks the agent never read."
+        )
+    return "\n".join(lines)
+
+
+async def _ask(
+    question: str, settings: Settings, embedder: Embedder, runner: AgentRunner | None
+) -> int:
+    wiring = await build_wiring(settings, embedder=embedder, runner=runner)
+    result = await ask(question, wiring)
+    print(format_result(result))
+    return 0 if result.status == "ok" else 1
+
+
+async def _eval_agent(
+    args: argparse.Namespace,
+    settings: Settings,
+    embedder: Embedder,
+    runner: AgentRunner | None,
+    judge: Judge,
+) -> None:
+    questions = _load_questions(args.ids)
+    baseline = load_baseline(BASELINE_RESULTS)
+    wiring = await build_wiring(settings, embedder=embedder, runner=runner)
+    print(
+        f"Asking {len(questions)} questions with a ${settings.max_budget_usd:.2f} budget each, "
+        f"about ${settings.max_budget_usd * len(questions):.2f} at most, plus the judge.",
+        file=sys.stderr,
+    )
+    run = await run_agent_eval(questions, wiring=wiring, judge=judge)
+    paths = write_agent_results(run, RESULTS_DIR, baseline)
+    print(summary_markdown(run, baseline).split("## Per question")[0].rstrip())
+    print(f"\nWrote {paths[0]} and {paths[1]}")
+
+
 async def run(
     args: argparse.Namespace,
     settings: Settings,
     *,
     embedder_factory: EmbedderFactory = make_embedder,
+    judge_factory: JudgeFactory = make_judge,
+    runner: AgentRunner | None = None,
 ) -> int:
-    """Run one command and return the process exit code."""
+    """Run one command and return the process exit code. Tests replace the parts they fake."""
     try:
         if args.command == "corpus":
             await _fetch(args, settings)
         elif args.command == "index":
             await _index(settings, embedder_factory(settings))
-        elif args.command == "eval":
+        elif args.command == "ask":
+            return await _ask(args.question, settings, embedder_factory(settings), runner)
+        elif args.command == "eval" and args.retrieval_only:
             await _eval_retrieval(args, settings, embedder_factory(settings))
+        elif args.command == "eval":
+            judge = judge_factory(settings)
+            await _eval_agent(args, settings, embedder_factory(settings), runner, judge)
     except (CorpusNotReadyError, UsageError) as exc:
         print(f"acr: {exc}", file=sys.stderr)
         return 1
@@ -121,6 +216,8 @@ async def run(
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = Settings()  # the one place configuration is read
+    # Logs go to stderr, so a command's output can be piped or saved on its own.
+    structlog.configure(logger_factory=structlog.PrintLoggerFactory(sys.stderr))
     return asyncio.run(run(args, settings))
 
 

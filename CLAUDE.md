@@ -72,6 +72,7 @@ uv run pytest                                    # offline: no API key, no netwo
 - Configuration: one `Settings` (`src/agentic_credit_rag/settings.py`), built once in `cli.main()`. Never read or write environment variables anywhere else; ruff and `tests/unit/test_no_env_access.py` enforce it. Two-choice settings are booleans named for what `true` means, `false` by default.
 - Swappable parts sit behind a `typing.Protocol` (`protocols.py`, `keys.py`). Tests pass fakes from `tests/fakes.py`.
 - credit-agreement-rag is a dependency pinned to one commit and is the plain-RAG baseline. Import its library functions; don't change that repo from here. When the pin moves, re-copy the files listed in `corpus/SOURCE.md`.
+- The agent's permissions are `src/agentic_credit_rag/options.py`, pinned by `tests/unit/test_options.py`. When an SDK bump changes behaviour, `tests/integration/test_bundled_cli.py` runs the real bundled CLI against a scripted API on localhost.
 - Tests never call Claude, sec.gov or a model download. Tests that call Claude are marked `live` and need `ACR_TESTS_USE_LIVE_API=true`, because they cost money.
 - Any fake key or password contains `FAKEFAKEFAKE`; gitleaks allows only those.
 - GitHub Actions: pin actions to commit SHAs, and never use `pull_request_target`.
