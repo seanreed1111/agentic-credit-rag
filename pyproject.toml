@@ -40,7 +40,7 @@ required-version = "==0.14.0"
 # plain-RAG repo at one commit, so the agent and its baseline share the same code. Bump the
 # rev on purpose, and re-copy corpus/ and evals/ files with it (see corpus/SOURCE.md).
 [tool.uv.sources]
-credit-agreement-rag = { git = "https://github.com/seanreed1111/credit-agreement-rag", rev = "0df65b905477fabc803207b38eea8bbde0b7d0e0" }
+credit-agreement-rag = { git = "https://github.com/seanreed1111/credit-agreement-rag", rev = "3b83f1d1704a5f9503ca7bebb60262f70ea607d7" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentic_credit_rag"]

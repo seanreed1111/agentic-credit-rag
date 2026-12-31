@@ -80,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     question.add_argument("question")
 
     evaluate = commands.add_parser(
-        "eval", help="score the agent on the 36 questions (calls Claude; billed)"
+        "eval", help="score the agent on the 91 questions (calls Claude; billed)"
     )
     evaluate.add_argument(
         "--retrieval-only",

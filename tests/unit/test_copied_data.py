@@ -31,8 +31,8 @@ def test_manifest_lists_the_19_filings_oldest_first() -> None:
     assert [e.doc_date for e in entries] == sorted(e.doc_date for e in entries)
 
 
-def test_eval_set_has_36_questions() -> None:
+def test_eval_set_has_91_questions() -> None:
     questions = load_questions(ROOT / "evals" / "questions.jsonl")
-    assert len(questions) == 36
-    assert sum(q.answerable for q in questions) == 33
-    assert sum(q.answer_type == "changed" for q in questions) == 13
+    assert len(questions) == 91
+    assert sum(q.answerable for q in questions) == 82
+    assert sum(q.answer_type == "changed" for q in questions) == 31

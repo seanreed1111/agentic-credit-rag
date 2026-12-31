@@ -8,7 +8,7 @@ An AI agent that answers questions about a real, heavily amended private credit 
 
 Private credit loans keep changing after they are signed. The Quantum Corp term loan used here was signed in August 2021 and amended sixteen times by June 2026. The question "what is the maturity date?" has a different answer depending on which filing you open, and some filings show deleted and inserted words side by side.
 
-The usual way to answer questions from documents, retrieval-augmented generation (RAG), searches once and answers from whatever comes back. It has no way to notice that it found an old version and look again. This project gives the search to an AI agent instead: it can search, read, search again with better terms or in a specific amendment, and then answer. An eval scores it on 36 questions with known answers against [credit-agreement-rag](https://github.com/seanreed1111/credit-agreement-rag), a plain RAG system over the same filings, to measure whether the extra work is worth its cost.
+The usual way to answer questions from documents, retrieval-augmented generation (RAG), searches once and answers from whatever comes back. It has no way to notice that it found an old version and look again. This project gives the search to an AI agent instead: it can search, read, search again with better terms or in a specific amendment, and then answer. An eval scores it on 91 questions with known answers against [credit-agreement-rag](https://github.com/seanreed1111/credit-agreement-rag), a plain RAG system over the same filings, to measure whether the extra work is worth its cost.
 
 ## Tech stack at a glance
 
@@ -17,7 +17,7 @@ The usual way to answer questions from documents, retrieval-augmented generation
 | Python | 3.13 (3.12+ supported), managed with uv 0.14.0 | Fast, locked, reproducible installs |
 | Claude Agent SDK (`claude-agent-sdk`) | 0.2.204 | Runs the agent loop and serves its tools in-process; bundles the Claude Code CLI, so no Node install |
 | Claude Opus 5.5 | `claude-opus-5-5` | Decides what to search for and writes the answer; same model as the baseline, so the comparison is about the design |
-| credit-agreement-rag | commit `0df65b9` | The plain-RAG baseline, and the source of the parser, chunker, embedder, vector store and eval questions |
+| credit-agreement-rag | commit `3b83f1d` | The plain-RAG baseline, and the source of the parser, chunker, embedder, vector store and eval questions |
 | fastembed + nomic-embed-text-v1.5 | 0.10.0 | Free local embeddings on a laptop CPU, no API key (through credit-agreement-rag) |
 | httpx2 | 2.18.1 | Async download of the 19 filings from SEC EDGAR |
 | anthropic | 2.25.0 | The eval's judge, a separate Claude call that grades answers |
@@ -81,17 +81,17 @@ sec.gov refuses many cloud machines, so run the download on your own.
 
 ```bash
 # free: no Claude calls
-uv run acr eval --retrieval-only              # recall@8 on the 33 answerable questions
+uv run acr eval --retrieval-only              # recall@8 on the 82 answerable questions
 
 # billed to your Anthropic account
 uv run acr ask "What is the current Maturity Date?"
 uv run acr eval --ids Q23,Q29                 # a cheap subset
-uv run acr eval                               # all 36 questions
+uv run acr eval                               # all 91 questions
 ```
 
 `acr ask` prints the answer, where each citation comes from, and what the run took. `acr eval` writes `evals/results/<UTC time>-<commit>.json` and a `.md` summary with scores by answer type and difficulty.
 
-**What it can cost:** each question stops once it has spent `ACR_MAX_BUDGET_USD`, $0.50 by default, so a full eval is capped at about $18 for the agent, plus the judge. The cap is checked after each model request, so a question can go over by the cost of its last request. No run has been measured yet.
+**What it can cost:** each question stops once it has spent `ACR_MAX_BUDGET_USD`, $0.50 by default, so a full eval is capped at about $46 for the agent, plus the judge. The cap is checked after each model request, so a question can go over by the cost of its last request. No run has been measured yet.
 
 **Baseline:** credit-agreement-rag has not published its baseline run yet. When it does, its results file goes in `evals/baseline/credit-agreement-rag-baseline-v1.json` and the summary shows both systems side by side. Until then that column reads n/a.
 
